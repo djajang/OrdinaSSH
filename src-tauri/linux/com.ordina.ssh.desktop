@@ -1,0 +1,10 @@
+[Desktop Entry]
+Categories=Development;
+Comment=Lightweight Linux SSH connection manager
+Exec=ordina-ssh
+Icon=ordina-ssh
+Name=Ordina SSH
+NoDisplay=true
+StartupWMClass=com.ordina.ssh
+Terminal=false
+Type=Application

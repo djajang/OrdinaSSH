@@ -1,0 +1,123 @@
+# =============================================================================
+# Ordina SSH Monorepo (.gitignore)
+# Covers: Svelte/Vite Frontend, Rust/Tauri Desktop, Flutter Mobile (Android/iOS)
+# =============================================================================
+
+# -----------------------------------------------------------------------------
+# 1. Compiled Installers, Binaries & Release Artifacts
+# -----------------------------------------------------------------------------
+/release/
+/artifacts/
+/release-assets/
+*.deb
+*.rpm
+*.AppImage
+*.dmg
+*.app/
+*.msi
+*.exe
+*.apk
+*.aab
+*.ipa
+
+# -----------------------------------------------------------------------------
+# 2. Design Mockups & Compressed Archives
+# -----------------------------------------------------------------------------
+/design_reference/
+stitch_*.zip
+*.zip
+*.tar.gz
+*.tgz
+*.7z
+
+# -----------------------------------------------------------------------------
+# 3. Secrets, Signing Keys, Local Databases & Ordina Backups
+# -----------------------------------------------------------------------------
+.env
+.env.*
+!.env.example
+*.ordina
+*.sshconfig
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite3
+*.pem
+*.key
+*.p12
+*.pfx
+*.mobileprovision
+*.jks
+*.keystore
+key.properties
+
+# -----------------------------------------------------------------------------
+# 4. Node.js / Vite / Svelte Frontend
+# -----------------------------------------------------------------------------
+node_modules/
+/dist/
+/dist-ssr/
+.vite/
+.svelte-kit/
+*.local
+
+# -----------------------------------------------------------------------------
+# 5. Rust / Tauri Backend
+# -----------------------------------------------------------------------------
+**/target/
+/src-tauri/gen/
+/src-tauri/WixTools/
+Cargo.toml.orig
+
+# -----------------------------------------------------------------------------
+# 6. Flutter Mobile (Android & iOS)
+# -----------------------------------------------------------------------------
+/mobile/build/
+/mobile/.dart_tool/
+/mobile/.flutter-plugins
+/mobile/.flutter-plugins-dependencies
+/mobile/.packages
+/mobile/coverage/
+
+# Android generated & local SDK paths
+/mobile/android/.gradle/
+/mobile/android/.kotlin/
+/mobile/android/captures/
+/mobile/android/local.properties
+/mobile/android/key.properties
+/mobile/android/gradlew
+/mobile/android/gradlew.bat
+/mobile/android/gradle/wrapper/gradle-wrapper.jar
+
+# iOS CocoaPods & Xcode build caches
+/mobile/ios/Pods/
+/mobile/ios/.symlinks/
+/mobile/ios/Flutter/ephemeral/
+/mobile/ios/Flutter/App.framework
+/mobile/ios/Flutter/Flutter.framework
+/mobile/ios/Flutter/Generated.xcconfig
+**/DerivedData/
+**/xcuserdata/
+
+# -----------------------------------------------------------------------------
+# 7. Logs, OS Metadata & Editor Directories
+# -----------------------------------------------------------------------------
+logs/
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+.DS_Store
+Thumbs.db
+*~
+*.swp
+*.swo
+*.bak
+*.tmp
+
+.idea/
+.vscode/*
+!.vscode/extensions.json

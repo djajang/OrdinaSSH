@@ -1,0 +1,266 @@
+@import "tailwindcss";
+@import "@xterm/xterm/css/xterm.css";
+
+@layer base {
+  /* OrdinaSSH Stitch Design System — Daylight-First Light Mode */
+  :root,
+  [data-theme="light"] {
+    color-scheme: light;
+    --ord-primary: #3525cd;
+    --ord-on-primary: #ffffff;
+    --ord-primary-container: #4f46e5;
+    --ord-on-primary-container: #dad7ff;
+    --ord-primary-tint: #e2dfff;
+    --ord-primary-ring: rgba(53, 37, 205, 0.2);
+    --ord-primary-border: rgba(53, 37, 205, 0.3);
+
+    --ord-btn-primary-bg: #3525cd;
+    --ord-btn-primary-hover: #4f46e5;
+
+    --ord-secondary: #58579b;
+    --ord-on-secondary: #ffffff;
+    --ord-secondary-container: #e2dfff;
+    --ord-secondary-container-soft: rgba(226, 223, 255, 0.72);
+    --ord-on-secondary-container: #1d00a5;
+    --ord-secondary-tint: #e2dfff;
+
+    --ord-tertiary: #7e3000;
+    --ord-tertiary-container: #ffdbcc;
+    --ord-on-tertiary-container: #351000;
+    --ord-tertiary-tint: #ffdbcc;
+
+    --ord-success: #15803d;
+    --ord-on-success: #ffffff;
+    --ord-success-container: #dcfce7;
+    --ord-on-success-container: #14532d;
+
+    --ord-warning: #b45309;
+    --ord-on-warning: #ffffff;
+    --ord-warning-container: #fef3c7;
+    --ord-on-warning-container: #78350f;
+
+    --ord-error: #ba1a1a;
+    --ord-on-error: #ffffff;
+    --ord-error-bg: #ffdad6;
+    --ord-on-error-container: #93000a;
+    --ord-error-border: rgba(186, 26, 26, 0.35);
+
+    --ord-surface: #fcf8ff;
+    --ord-card: #ffffff;
+    --ord-container-low: #f5f2ff;
+    --ord-container: #f0ecf9;
+    --ord-container-high: #eae6f4;
+    --ord-container-highest: #e4e1ee;
+
+    --ord-on-surface: #1b1b24;
+    --ord-on-surface-variant: #464555;
+    --ord-outline: #777587;
+    --ord-outline-variant: #c7c4d8;
+    --ord-outline-strong: #9c98b2;
+
+    --ord-scrim: rgba(0, 0, 0, 0.4);
+    --ord-shadow-card: 0 1px 2px rgba(27, 27, 36, 0.04);
+    --ord-shadow-pop: 0 20px 40px -10px rgba(27, 27, 36, 0.18);
+  }
+
+  /* OrdinaSSH Stitch Design System — Dark Mode */
+  [data-theme="dark"] {
+    color-scheme: dark;
+    --ord-primary: #c3c0ff;
+    --ord-on-primary: #1d00a5;
+    --ord-primary-container: #4f46e5;
+    --ord-on-primary-container: #dad7ff;
+    --ord-primary-tint: rgba(195, 192, 255, 0.16);
+    --ord-primary-ring: rgba(195, 192, 255, 0.24);
+    --ord-primary-border: rgba(195, 192, 255, 0.34);
+
+    --ord-btn-primary-bg: #4f46e5;
+    --ord-btn-primary-hover: #635bff;
+
+    --ord-secondary: #c3c0ff;
+    --ord-on-secondary: #2a276a;
+    --ord-secondary-container: #413f82;
+    --ord-secondary-container-soft: rgba(65, 63, 130, 0.72);
+    --ord-on-secondary-container: #dad7ff;
+    --ord-secondary-tint: rgba(65, 63, 130, 0.45);
+
+    --ord-tertiary: #ffb695;
+    --ord-tertiary-container: #a44100;
+    --ord-on-tertiary-container: #ffd2be;
+    --ord-tertiary-tint: rgba(164, 65, 0, 0.32);
+
+    --ord-success: #4ade80;
+    --ord-on-success: #052e16;
+    --ord-success-container: rgba(21, 128, 61, 0.26);
+    --ord-on-success-container: #bbf7d0;
+
+    --ord-warning: #fbbf24;
+    --ord-on-warning: #451a03;
+    --ord-warning-container: rgba(180, 83, 9, 0.26);
+    --ord-on-warning-container: #fde68a;
+
+    --ord-error: #ffb4ab;
+    --ord-on-error: #690005;
+    --ord-error-bg: #93000a;
+    --ord-on-error-container: #ffdad6;
+    --ord-error-border: rgba(255, 180, 171, 0.4);
+
+    --ord-surface: #13121b;
+    --ord-card: #1b1b24;
+    --ord-container-low: #22212c;
+    --ord-container: #2a2933;
+    --ord-container-high: #35343e;
+    --ord-container-highest: #3f3e4a;
+
+    --ord-on-surface: #e4e1ee;
+    --ord-on-surface-variant: #c7c4d8;
+    --ord-outline: #918fa1;
+    --ord-outline-variant: #464555;
+    --ord-outline-strong: #636175;
+
+    --ord-scrim: rgba(0, 0, 0, 0.55);
+    --ord-shadow-card: 0 1px 2px rgba(0, 0, 0, 0.28);
+    --ord-shadow-pop: 0 20px 44px -10px rgba(0, 0, 0, 0.68);
+  }
+
+  html,
+  body,
+  #app {
+    height: 100%;
+    width: 100%;
+    margin: 0;
+    padding: 0;
+    background-color: var(--ord-surface);
+    color: var(--ord-on-surface);
+    font-family: "Instrument Sans", Inter, "Noto Sans", system-ui, -apple-system, sans-serif;
+  }
+
+  button:not(:disabled),
+  [role="button"],
+  a[href],
+  summary,
+  input[type="checkbox"]:not(:disabled),
+  input[type="radio"]:not(:disabled),
+  input[type="range"]:not(:disabled) {
+    cursor: pointer;
+  }
+
+  button:disabled,
+  input:disabled,
+  textarea:disabled {
+    cursor: not-allowed;
+  }
+}
+
+.ord-display {
+  font-family: "Wix Madefor Display", "Instrument Sans", system-ui, sans-serif;
+  letter-spacing: -0.015em;
+}
+
+.ord-mono {
+  font-family: "Source Code Pro", "JetBrains Mono", "Hack", ui-monospace, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+.ord-input {
+  background-color: var(--ord-container-low);
+  color: var(--ord-on-surface);
+  border: 1px solid var(--ord-outline-variant);
+  border-radius: 8px;
+  transition: border-color 120ms ease-out, box-shadow 120ms ease-out;
+}
+
+.ord-input-pill {
+  background-color: var(--ord-container-low);
+  color: var(--ord-on-surface);
+  border: 1px solid var(--ord-outline-variant);
+  border-radius: 9999px;
+  transition: border-color 120ms ease-out, box-shadow 120ms ease-out;
+}
+
+.ord-input::placeholder,
+.ord-input-pill::placeholder {
+  color: var(--ord-on-surface-variant);
+  opacity: 0.72;
+}
+
+.ord-input:focus,
+.ord-input-pill:focus {
+  outline: none;
+  border-color: var(--ord-primary);
+  box-shadow: 0 0 0 2px var(--ord-primary-ring);
+}
+
+.ord-btn-primary {
+  background-color: var(--ord-btn-primary-bg);
+  color: #ffffff;
+  border-radius: 9999px;
+  font-weight: 600;
+  transition: background-color 120ms ease-out, transform 120ms ease-out;
+}
+
+.ord-btn-primary:hover:not(:disabled) {
+  background-color: var(--ord-btn-primary-hover);
+}
+
+.ord-btn-primary:active:not(:disabled) {
+  transform: scale(0.99);
+}
+
+.ord-btn-secondary {
+  background-color: var(--ord-card);
+  color: var(--ord-on-surface);
+  border: 1px solid var(--ord-outline-variant);
+  border-radius: 9999px;
+  font-weight: 500;
+  transition: background-color 120ms ease-out, border-color 120ms ease-out;
+}
+
+.ord-btn-secondary:hover:not(:disabled) {
+  background-color: var(--ord-container-low);
+  border-color: var(--ord-outline-strong);
+}
+
+/* Subtle themed scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--ord-outline-variant);
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--ord-outline);
+}
+
+/* Make xterm fit seamlessly inside framed Stitch terminal viewports */
+.xterm {
+  height: 100%;
+  width: 100%;
+  padding: 0;
+  background-color: transparent !important;
+}
+
+/* xterm v6 keeps a legacy absolute .xterm-viewport with #000 in xterm.css while
+   moving active theme background updates to .xterm-scrollable-element; force all
+   layers transparent so the themed card & padding share one unified background. */
+.xterm .xterm-viewport {
+  background-color: transparent !important;
+  overflow: hidden !important;
+}
+
+.xterm .xterm-scrollable-element,
+.xterm .xterm-screen {
+  background-color: transparent !important;
+}
+
+.xterm .xterm-scrollable-element > .shadow {
+  display: none !important;
+}

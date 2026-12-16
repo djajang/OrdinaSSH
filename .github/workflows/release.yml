@@ -1,0 +1,244 @@
+name: Build & Release (.deb, .dmg, .apk)
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      macos_universal:
+        description: "Build Universal macOS .dmg (Apple Silicon + Intel)"
+        required: false
+        default: true
+        type: boolean
+
+permissions:
+  contents: write
+
+jobs:
+  # ---------------------------------------------------------------------------
+  # 1. Linux Desktop (.deb)
+  # ---------------------------------------------------------------------------
+  build-linux-deb:
+    name: Linux Desktop (.deb)
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Linux system dependencies (WebKitGTK 4.1 & Secret Service)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libwebkit2gtk-4.1-dev \
+            libgtk-3-dev \
+            libayatana-appindicator3-dev \
+            librsvg2-dev \
+            libdbus-1-dev \
+            libssl-dev \
+            libxdo-dev \
+            patchelf \
+            pkg-config \
+            build-essential \
+            curl \
+            wget \
+            file
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+
+      - name: Setup Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Rust build artifacts
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: "src-tauri -> target"
+
+      - name: Install frontend dependencies & run type-check
+        run: |
+          npm ci
+          npm run check
+
+      - name: Run Rust unit & integration tests
+        working-directory: src-tauri
+        run: cargo test
+
+      - name: Build Tauri Debian package (.deb)
+        run: npx tauri build --bundles deb
+
+      - name: Collect .deb artifact
+        run: |
+          mkdir -p artifacts
+          DEB_FILE=$(find src-tauri/target/release/bundle/deb -maxdepth 1 -name "*.deb" | head -n 1)
+          VERSION="${GITHUB_REF_NAME:-0.1.0}"
+          VERSION="${VERSION#v}"
+          cp "$DEB_FILE" "artifacts/ordina-ssh_${VERSION}_linux_amd64.deb"
+          ls -lh artifacts/
+
+      - name: Upload Linux .deb artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ordina-ssh-linux-deb
+          path: artifacts/*.deb
+          if-no-files-found: error
+
+  # ---------------------------------------------------------------------------
+  # 2. macOS Desktop (.dmg)
+  # ---------------------------------------------------------------------------
+  build-macos-dmg:
+    name: macOS Desktop (.dmg)
+    runs-on: macos-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+
+      - name: Setup Rust toolchain (Apple Silicon + Intel targets)
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
+
+      - name: Cache Rust build artifacts
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: "src-tauri -> target"
+
+      - name: Install frontend dependencies & run type-check
+        run: |
+          npm ci
+          npm run check
+
+      - name: Run Rust unit & integration tests
+        working-directory: src-tauri
+        run: cargo test
+
+      - name: Build Tauri macOS disk image (.dmg)
+        env:
+          UNIVERSAL: ${{ inputs.macos_universal != false }}
+        run: |
+          if [ "$UNIVERSAL" = "true" ]; then
+            npx tauri build --target universal-apple-darwin --bundles dmg
+          else
+            npx tauri build --bundles dmg
+          fi
+
+      - name: Collect .dmg artifact
+        env:
+          UNIVERSAL: ${{ inputs.macos_universal != false }}
+        run: |
+          mkdir -p artifacts
+          DMG_FILE=$(find src-tauri/target -path "*/release/bundle/dmg/*.dmg" | head -n 1)
+          VERSION="${GITHUB_REF_NAME:-0.1.0}"
+          VERSION="${VERSION#v}"
+          if [ "$UNIVERSAL" = "true" ]; then
+            ARCH_SUFFIX="universal"
+          else
+            ARCH_SUFFIX="arm64"
+          fi
+          cp "$DMG_FILE" "artifacts/Ordina-SSH_${VERSION}_macos_${ARCH_SUFFIX}.dmg"
+          ls -lh artifacts/
+
+      - name: Upload macOS .dmg artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ordina-ssh-macos-dmg
+          path: artifacts/*.dmg
+          if-no-files-found: error
+
+  # ---------------------------------------------------------------------------
+  # 3. Android Mobile (.apk)
+  # ---------------------------------------------------------------------------
+  build-android-apk:
+    name: Android Mobile (.apk)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: "temurin"
+          java-version: "17"
+
+      - name: Setup Flutter SDK
+        uses: subosito/flutter-action@v2
+        with:
+          channel: "stable"
+          cache: true
+
+      - name: Configure optional Android release signing keystore
+        working-directory: mobile/android
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ] && [ -n "$KEYSTORE_PASSWORD" ] && [ -n "$KEY_ALIAS" ] && [ -n "$KEY_PASSWORD" ]; then
+            echo "$KEYSTORE_B64" | base64 --decode > app/upload-keystore.jks
+            printf 'storePassword=%s\nkeyPassword=%s\nkeyAlias=%s\nstoreFile=upload-keystore.jks\n' \
+              "$KEYSTORE_PASSWORD" "$KEY_PASSWORD" "$KEY_ALIAS" > key.properties
+            echo "Configured release signing keystore from GitHub Secrets."
+          else
+            echo "No Android release keystore secrets set; falling back to default signing."
+          fi
+
+      - name: Install dependencies, analyze, test, and build release APK
+        working-directory: mobile
+        run: |
+          flutter pub get
+          flutter analyze
+          flutter test
+          flutter build apk --release
+
+      - name: Collect .apk artifact
+        run: |
+          mkdir -p artifacts
+          VERSION="${GITHUB_REF_NAME:-0.1.0}"
+          VERSION="${VERSION#v}"
+          cp mobile/build/app/outputs/flutter-apk/app-release.apk "artifacts/ordina-ssh-mobile_${VERSION}_android.apk"
+          ls -lh artifacts/
+
+      - name: Upload Android .apk artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ordina-ssh-android-apk
+          path: artifacts/*.apk
+          if-no-files-found: error
+
+  # ---------------------------------------------------------------------------
+  # 4. Publish GitHub Release (automatically triggered on v* tags)
+  # ---------------------------------------------------------------------------
+  publish-release:
+    name: Publish GitHub Release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs:
+      - build-linux-deb
+      - build-macos-dmg
+      - build-android-apk
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download all platform installers (.deb, .dmg, .apk)
+        uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+
+      - name: List release assets
+        run: ls -lh release-assets/
+
+      - name: Create GitHub Release & upload assets
+        uses: softprops/action-gh-release@v2
+        with:
+          files: release-assets/*
+          generate_release_notes: true

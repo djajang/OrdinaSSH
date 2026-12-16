@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onDestroy } from "svelte";
+  import { onDestroy, tick } from "svelte";
   import { getCurrentWindow } from "@tauri-apps/api/window";
   import {
     PanelLeft,
@@ -203,19 +203,35 @@
   );
   let menuEl: HTMLDivElement | undefined = $state();
 
-  function beginRename(tab: WorkspaceTab) {
+  async function beginRename(tab: WorkspaceTab) {
+    sessionsStore.setRenamingTab(tab.id);
     editingTabId = tab.id;
     editingTitle = tab.title;
-    setTimeout(() => {
+    await tick();
+    requestAnimationFrame(() => {
       renameInputEl?.focus();
       renameInputEl?.select();
-    }, 15);
+    });
   }
 
   function commitRename() {
-    if (editingTabId) {
-      sessionsStore.renameTab(editingTabId, editingTitle);
-      editingTabId = null;
+    const targetId = editingTabId;
+    if (!targetId) return;
+    editingTabId = null;
+    sessionsStore.setRenamingTab(null);
+    sessionsStore.renameTab(targetId, editingTitle);
+    if (sessionsStore.activeTabId === targetId) {
+      setTimeout(() => sessionsStore.focusActiveTerminal(), 15);
+    }
+  }
+
+  function cancelRename() {
+    const targetId = editingTabId;
+    if (!targetId) return;
+    editingTabId = null;
+    sessionsStore.setRenamingTab(null);
+    if (sessionsStore.activeTabId === targetId) {
+      setTimeout(() => sessionsStore.focusActiveTerminal(), 15);
     }
   }
 
@@ -253,6 +269,7 @@
   }
 
   onDestroy(() => {
+    sessionsStore.setRenamingTab(null);
     cleanupDragListeners();
     window.removeEventListener("mousedown", handleOutsideMenuClick, true);
     window.removeEventListener("keydown", handleMenuKeydown);
@@ -415,9 +432,14 @@
             }`}
             onpointerdown={(e) => handleTabPointerDown(e, tab)}
             onclick={() => {
-              if (!suppressClick) onActivateTab(tab.id);
+              if (!suppressClick && editingTabId !== tab.id) {
+                onActivateTab(tab.id);
+              }
             }}
-            ondblclick={() => beginRename(tab)}
+            ondblclick={(e) => {
+              e.stopPropagation();
+              beginRename(tab);
+            }}
             oncontextmenu={(e) => openTabContextMenu(e, tab)}
             onauxclick={(e) => {
               if (e.button === 1) {
@@ -445,13 +467,24 @@
             {#if editingTabId === tab.id}
               <input
                 bind:this={renameInputEl}
+                type="text"
                 bind:value={editingTitle}
-                class="w-24 rounded-[6px] px-1.5 text-xs outline-none ring-1"
+                class="w-28 select-text rounded-[6px] px-1.5 py-0.5 text-xs outline-none ring-1"
                 style="background-color: var(--ord-card); color: var(--ord-on-surface); --tw-ring-color: var(--ord-primary);"
+                onpointerdown={(e) => e.stopPropagation()}
+                onmousedown={(e) => e.stopPropagation()}
+                onclick={(e) => e.stopPropagation()}
+                ondblclick={(e) => e.stopPropagation()}
                 onblur={commitRename}
                 onkeydown={(e) => {
-                  if (e.key === "Enter") commitRename();
-                  if (e.key === "Escape") editingTabId = null;
+                  e.stopPropagation();
+                  if (e.key === "Enter") {
+                    e.preventDefault();
+                    commitRename();
+                  } else if (e.key === "Escape") {
+                    e.preventDefault();
+                    cancelRename();
+                  }
                 }}
               />
             {:else}

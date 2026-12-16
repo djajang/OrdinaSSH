@@ -3,22 +3,44 @@
   import { Code2, X, Trash2, Check } from "@lucide/svelte";
   import type { Snippet } from "../types";
   import { vaultStore } from "../stores/vault.svelte";
+  import CustomSelect, { type SelectOption } from "./CustomSelect.svelte";
 
   interface Props {
     snippet?: Snippet | null;
+    defaultFolder?: string;
     onClose: () => void;
   }
 
-  let { snippet = null, onClose }: Props = $props();
+  let { snippet = null, defaultFolder = "", onClose }: Props = $props();
 
   const initial = untrack(() => snippet);
+  const initialFolder = untrack(() => (snippet?.folder ?? defaultFolder ?? "").trim());
 
   let name = $state(initial?.name ?? "");
   let command = $state(initial?.command ?? "");
   let description = $state(initial?.description ?? "");
+  let selectedFolder = $state(initialFolder);
+  let customNewFolder = $state("");
   let autoExecute = $state(initial?.auto_execute ?? true);
   let saving = $state(false);
   let error = $state<string | null>(null);
+
+  const NEW_FOLDER_SENTINEL = "__create_new_folder__";
+
+  const folderOptions = $derived.by<SelectOption[]>(() => {
+    const folders = [...vaultStore.allSnippetFolders];
+    if (
+      initialFolder &&
+      !folders.some((f) => f.toLowerCase() === initialFolder.toLowerCase())
+    ) {
+      folders.push(initialFolder);
+    }
+    return [
+      { value: "", label: "Tanpa folder" },
+      ...folders.map((f) => ({ value: f, label: f })),
+      { value: NEW_FOLDER_SENTINEL, label: "+ Buat folder baru..." },
+    ];
+  });
 
   async function handleSubmit(e: SubmitEvent) {
     e.preventDefault();
@@ -31,6 +53,16 @@
       error = "Perintah snippet wajib diisi.";
       return;
     }
+    const finalFolder =
+      selectedFolder === NEW_FOLDER_SENTINEL
+        ? customNewFolder.trim()
+        : selectedFolder.trim();
+
+    if (selectedFolder === NEW_FOLDER_SENTINEL && !finalFolder) {
+      error = "Nama folder baru wajib diisi (atau pilih 'Tanpa folder').";
+      return;
+    }
+
     saving = true;
     try {
       await vaultStore.saveSnippet({
@@ -38,6 +70,7 @@
         name: name.trim(),
         command,
         description: description.trim(),
+        folder: finalFolder,
         tags: snippet?.tags ?? [],
         auto_execute: autoExecute,
       });
@@ -83,7 +116,7 @@
           class="ord-display text-[20px] font-semibold leading-7"
           style="color: var(--ord-on-surface);"
         >
-          {snippet ? "Tambah / Edit Snippet" : "Tambah Snippet"}
+          {snippet ? "Edit Snippet" : "Tambah Snippet"}
         </h1>
       </div>
       <button
@@ -98,23 +131,51 @@
     </header>
 
     <form onsubmit={handleSubmit} class="flex flex-col gap-3.5 text-[13px]">
-      <label class="flex w-full flex-col gap-1">
-        <span class="text-xs font-medium" style="color: var(--ord-on-surface);">
-          Nama Snippet
-        </span>
-        <input
-          type="text"
-          bind:value={name}
-          required
-          placeholder="mis. Restart Nginx"
-          class="ord-input-pill w-full px-4 py-2 text-[13px]"
-        />
-      </label>
+      <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <label class="flex w-full flex-col gap-1">
+          <span class="text-xs font-medium" style="color: var(--ord-on-surface);">
+            Nama Snippet *
+          </span>
+          <input
+            type="text"
+            bind:value={name}
+            required
+            placeholder="mis. Restart Nginx"
+            class="ord-input-pill w-full px-4 py-2 text-[13px]"
+          />
+        </label>
+
+        <div class="flex w-full flex-col gap-1">
+          <span class="text-xs font-medium" style="color: var(--ord-on-surface);">
+            Folder / Grup
+          </span>
+          <CustomSelect
+            value={selectedFolder}
+            options={folderOptions}
+            placeholder="Tanpa folder"
+            onchange={(val) => (selectedFolder = val)}
+          />
+        </div>
+      </div>
+
+      {#if selectedFolder === NEW_FOLDER_SENTINEL}
+        <label class="flex w-full flex-col gap-1">
+          <span class="text-xs font-medium" style="color: var(--ord-on-surface);">
+            Nama Folder Baru *
+          </span>
+          <input
+            type="text"
+            bind:value={customNewFolder}
+            placeholder="mis. Docker, Nginx, Database..."
+            class="ord-input-pill w-full px-4 py-2 text-[13px]"
+          />
+        </label>
+      {/if}
 
       <label class="flex w-full flex-col gap-1">
         <div class="flex items-center justify-between gap-2">
           <span class="text-xs font-medium" style="color: var(--ord-on-surface);">
-            Perintah (Command)
+            Perintah (Command) *
           </span>
           <span class="text-[11px] font-medium" style="color: var(--ord-on-surface-variant);">
             Otomatis dijalankan saat klik Run
@@ -127,6 +188,18 @@
           placeholder="docker ps --format 'table &#123;&#123;.Names&#125;&#125;\t&#123;&#123;.Status&#125;&#125;'"
           class="ord-input ord-mono w-full rounded-[12px] px-4 py-3 text-[13px]"
         ></textarea>
+      </label>
+
+      <label class="flex w-full flex-col gap-1">
+        <span class="text-xs font-medium" style="color: var(--ord-on-surface);">
+          Deskripsi (opsional)
+        </span>
+        <input
+          type="text"
+          bind:value={description}
+          placeholder="Catatan singkat kegunaan perintah ini..."
+          class="ord-input-pill w-full px-4 py-2 text-[13px]"
+        />
       </label>
 
       <label class="flex cursor-pointer items-center gap-2">

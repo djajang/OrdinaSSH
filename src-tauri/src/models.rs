@@ -105,6 +105,8 @@ pub struct Snippet {
     pub name: String,
     pub command: String,
     pub description: String,
+    #[serde(default)]
+    pub folder: String,
     pub tags: Vec<String>,
     pub auto_execute: bool,
     pub created_at: String,
@@ -116,6 +118,8 @@ pub struct SnippetInput {
     pub name: String,
     pub command: String,
     pub description: String,
+    #[serde(default)]
+    pub folder: String,
     pub tags: Vec<String>,
     pub auto_execute: bool,
 }

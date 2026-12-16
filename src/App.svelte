@@ -27,6 +27,7 @@
   let snippetsDrawerOpen = $state(false);
   let snippetModalOpen = $state(false);
   let editingSnippet = $state<Snippet | null>(null);
+  let defaultSnippetFolder = $state("");
   let paletteOpen = $state(false);
   let paletteSplitDir = $state<SplitDirection | null>(null);
 
@@ -42,13 +43,15 @@
     exportModalOpen = true;
   }
 
-  function openNewSnippet() {
+  function openNewSnippet(folder = "") {
     editingSnippet = null;
+    defaultSnippetFolder = folder;
     snippetModalOpen = true;
   }
 
   function openEditSnippet(snippet: Snippet) {
     editingSnippet = snippet;
+    defaultSnippetFolder = snippet.folder ?? "";
     snippetModalOpen = true;
   }
 
@@ -338,9 +341,11 @@
 {#if snippetModalOpen}
   <SnippetModal
     snippet={editingSnippet}
+    defaultFolder={defaultSnippetFolder}
     onClose={() => {
       snippetModalOpen = false;
       editingSnippet = null;
+      defaultSnippetFolder = "";
     }}
   />
 {/if}

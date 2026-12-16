@@ -111,9 +111,12 @@ function findSessionIdForPane(
 class SessionsStore {
   tabs = $state<WorkspaceTab[]>([]);
   activeTabId = $state<string | null>(null); // null => Vault/Dashboard view
+  renamingTabId = $state<string | null>(null);
   sessions = $state<Record<string, SessionInfo>>({});
   private controllers = new Map<string, TerminalController>();
+  private focusTimer: ReturnType<typeof setTimeout> | null = null;
   private nextMountOrder = 1;
+  private nextPaneMountOrder = 1;
 
   get mountedTabs(): WorkspaceTab[] {
     return [...this.tabs].sort((a, b) => a.mountOrder - b.mountOrder);
@@ -167,7 +170,12 @@ class SessionsStore {
       title: host.label,
       kind: "ssh",
       color: host.color || "#10b981",
-      root: { type: "leaf", id: paneId, sessionId },
+      root: {
+        type: "leaf",
+        id: paneId,
+        sessionId,
+        mountOrder: this.nextPaneMountOrder++,
+      },
       activePaneId: paneId,
       mountOrder: this.nextMountOrder++,
     };
@@ -198,7 +206,12 @@ class SessionsStore {
       title,
       kind: "local",
       color: "#38bdf8",
-      root: { type: "leaf", id: paneId, sessionId },
+      root: {
+        type: "leaf",
+        id: paneId,
+        sessionId,
+        mountOrder: this.nextPaneMountOrder++,
+      },
       activePaneId: paneId,
       mountOrder: this.nextMountOrder++,
     };
@@ -243,7 +256,12 @@ class SessionsStore {
       };
     }
 
-    const newLeaf: SplitNode = { type: "leaf", id: paneId, sessionId };
+    const newLeaf: SplitNode = {
+      type: "leaf",
+      id: paneId,
+      sessionId,
+      mountOrder: this.nextPaneMountOrder++,
+    };
     this.tabs = this.tabs.map((t) =>
       t.id === tab.id
         ? {
@@ -255,10 +273,32 @@ class SessionsStore {
     );
   }
 
+  setRenamingTab(tabId: string | null) {
+    this.renamingTabId = tabId;
+    if (tabId && this.focusTimer) {
+      clearTimeout(this.focusTimer);
+      this.focusTimer = null;
+    }
+  }
+
+  focusActiveTerminal() {
+    if (this.renamingTabId) return;
+    const sid = this.activeSessionId;
+    if (sid) {
+      this.controllers.get(sid)?.focus();
+    }
+  }
+
   setActiveTab(tabId: string | null) {
+    if (this.focusTimer) {
+      clearTimeout(this.focusTimer);
+      this.focusTimer = null;
+    }
     this.activeTabId = tabId;
-    if (tabId) {
-      setTimeout(() => {
+    if (tabId && !this.renamingTabId) {
+      this.focusTimer = setTimeout(() => {
+        this.focusTimer = null;
+        if (this.renamingTabId) return;
         const sid = this.activeSessionId;
         if (sid) {
           this.controllers.get(sid)?.fit();
@@ -297,9 +337,23 @@ class SessionsStore {
   }
 
   renameTab(tabId: string, title: string) {
+    const trimmed = title.trim();
+    if (!trimmed) return;
+    const target = this.tabs.find((t) => t.id === tabId);
+    if (!target) return;
+
     this.tabs = this.tabs.map((t) =>
-      t.id === tabId ? { ...t, title: title.trim() || t.title } : t,
+      t.id === tabId ? { ...t, title: trimmed } : t,
     );
+
+    // Sync single-pane session header title so both TabBar pill and session toolbar match
+    const leafSids = collectSessionIds(target.root);
+    if (leafSids.length === 1) {
+      const sid = leafSids[0];
+      if (this.sessions[sid]) {
+        this.sessions[sid] = { ...this.sessions[sid], title: trimmed };
+      }
+    }
   }
 
   moveTab(fromIndex: number, toIndex: number) {
@@ -395,6 +449,17 @@ class SessionsStore {
         ? { ...t, root: nextRoot, activePaneId: nextActivePane }
         : t,
     );
+
+    if (this.activeTabId === tabId) {
+      setTimeout(() => {
+        if (this.renamingTabId) return;
+        const sid = this.activeSessionId;
+        if (sid) {
+          this.controllers.get(sid)?.fit();
+          this.controllers.get(sid)?.focus();
+        }
+      }, 50);
+    }
   }
 
   async closeTab(tabId: string, skipDispose = false) {

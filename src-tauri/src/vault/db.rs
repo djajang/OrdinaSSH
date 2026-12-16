@@ -167,6 +167,7 @@ impl VaultManager {
                 name TEXT NOT NULL,
                 command TEXT NOT NULL,
                 description TEXT NOT NULL DEFAULT '',
+                folder TEXT NOT NULL DEFAULT '',
                 tags_json TEXT NOT NULL DEFAULT '[]',
                 auto_execute INTEGER NOT NULL DEFAULT 1,
                 created_at TEXT NOT NULL
@@ -284,6 +285,25 @@ impl VaultManager {
             }
         }
 
+        // 3. Add folder column to snippets if upgrading from older schema
+        let mut has_snippet_folder = false;
+        {
+            let mut stmt = conn.prepare("PRAGMA table_info(snippets)")?;
+            let cols = stmt.query_map([], |row| row.get::<_, String>(1))?;
+            for col in cols.flatten() {
+                if col == "folder" {
+                    has_snippet_folder = true;
+                    break;
+                }
+            }
+        }
+        if !has_snippet_folder {
+            conn.execute(
+                "ALTER TABLE snippets ADD COLUMN folder TEXT NOT NULL DEFAULT ''",
+                [],
+            )?;
+        }
+
         Ok(())
     }
 
@@ -310,6 +330,7 @@ impl VaultManager {
                     "System Overview",
                     "uptime && df -h / && free -h",
                     "Check load average, root disk, and memory usage",
+                    "Monitoring",
                     r#"["monitoring","system"]"#,
                     1,
                 ),
@@ -317,6 +338,7 @@ impl VaultManager {
                     "Docker Containers",
                     "docker ps --format 'table {{.Names}}\t{{.Status}}\t{{.Ports}}'",
                     "List running Docker containers cleanly",
+                    "Docker",
                     r#"["docker"]"#,
                     1,
                 ),
@@ -324,6 +346,7 @@ impl VaultManager {
                     "Listening Ports",
                     "ss -tulpn",
                     "Show open TCP/UDP listening ports",
+                    "Network",
                     r#"["network"]"#,
                     1,
                 ),
@@ -331,15 +354,25 @@ impl VaultManager {
                     "Tail Journal Logs",
                     "sudo journalctl -n 100 -f -u ",
                     "Paste journalctl command to inspect a systemd service",
+                    "Systemd & Logs",
                     r#"["logs","systemd"]"#,
                     0,
                 ),
             ];
-            for (name, cmd, desc, tags, auto_exec) in defaults {
+            for (name, cmd, desc, folder, tags, auto_exec) in defaults {
                 guard.conn.execute(
-                    "INSERT INTO snippets (id, name, command, description, tags_json, auto_execute, created_at)
-                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
-                    params![Uuid::new_v4().to_string(), name, cmd, desc, tags, auto_exec, now],
+                    "INSERT INTO snippets (id, name, command, description, folder, tags_json, auto_execute, created_at)
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+                    params![
+                        Uuid::new_v4().to_string(),
+                        name,
+                        cmd,
+                        desc,
+                        folder,
+                        tags,
+                        auto_exec,
+                        now
+                    ],
                 )?;
             }
             guard.conn.execute(
@@ -1283,20 +1316,21 @@ impl VaultManager {
             .map_err(|_| AppError::Message("Vault lock poisoned".into()))?;
         Self::require_key(&guard)?;
         let mut stmt = guard.conn.prepare(
-            "SELECT id, name, command, description, tags_json, auto_execute, created_at
+            "SELECT id, name, command, description, folder, tags_json, auto_execute, created_at
              FROM snippets ORDER BY name COLLATE NOCASE ASC",
         )?;
         let rows = stmt.query_map([], |row| {
-            let tags_str: String = row.get(4)?;
+            let tags_str: String = row.get(5)?;
             let tags: Vec<String> = serde_json::from_str(&tags_str).unwrap_or_default();
             Ok(Snippet {
                 id: row.get(0)?,
                 name: row.get(1)?,
                 command: row.get(2)?,
                 description: row.get(3)?,
+                folder: row.get(4)?,
                 tags,
-                auto_execute: row.get::<_, i64>(5)? != 0,
-                created_at: row.get(6)?,
+                auto_execute: row.get::<_, i64>(6)? != 0,
+                created_at: row.get(7)?,
             })
         })?;
         Ok(rows.collect::<Result<Vec<_>, _>>()?)
@@ -1315,6 +1349,7 @@ impl VaultManager {
             .unwrap_or_else(|| Uuid::new_v4().to_string());
         let now = Utc::now().to_rfc3339();
         let tags_json = serde_json::to_string(&input.tags)?;
+        let clean_folder = input.folder.trim().to_string();
 
         let existing_created: Option<String> = guard
             .conn
@@ -1327,12 +1362,13 @@ impl VaultManager {
         let created_at = existing_created.unwrap_or(now);
 
         guard.conn.execute(
-            "INSERT INTO snippets (id, name, command, description, tags_json, auto_execute, created_at)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
+            "INSERT INTO snippets (id, name, command, description, folder, tags_json, auto_execute, created_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
              ON CONFLICT(id) DO UPDATE SET
                name = excluded.name,
                command = excluded.command,
                description = excluded.description,
+               folder = excluded.folder,
                tags_json = excluded.tags_json,
                auto_execute = excluded.auto_execute",
             params![
@@ -1340,6 +1376,7 @@ impl VaultManager {
                 input.name.trim(),
                 input.command,
                 input.description.trim(),
+                clean_folder,
                 tags_json,
                 if input.auto_execute { 1 } else { 0 },
                 created_at
@@ -1351,6 +1388,7 @@ impl VaultManager {
             name: input.name.trim().to_string(),
             command: input.command,
             description: input.description.trim().to_string(),
+            folder: clean_folder,
             tags: input.tags,
             auto_execute: input.auto_execute,
             created_at,

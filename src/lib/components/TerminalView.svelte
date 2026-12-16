@@ -15,6 +15,7 @@
     X,
     ChevronUp,
     ChevronDown,
+    ExternalLink,
   } from "@lucide/svelte";
   import { api } from "../api/tauri";
   import { getTerminalTheme } from "../themes/terminalThemes";
@@ -65,6 +66,99 @@
   let lastCustomPasteAt = 0;
   let copiedBadgeVisible = $state(false);
   let copiedBadgeTimer: ReturnType<typeof setTimeout> | null = null;
+
+  // External link click confirmation popover (prevents accidental browser launches)
+  let linkPopover = $state<{
+    url: string;
+    host: string;
+    x: number;
+    y: number;
+  } | null>(null);
+  let linkPopoverEl: HTMLDivElement | undefined = $state();
+
+  function closeLinkPopover(refocusTerminal = false) {
+    if (!linkPopover) return;
+    linkPopover = null;
+    window.removeEventListener("mousedown", handleOutsideLinkPopover, true);
+    window.removeEventListener("keydown", handleLinkPopoverKeydown, true);
+    window.removeEventListener("resize", handleLinkPopoverResize);
+    if (refocusTerminal) {
+      term?.focus();
+    }
+  }
+
+  function handleOutsideLinkPopover(e: MouseEvent) {
+    if (linkPopoverEl?.contains(e.target as Node)) return;
+    closeLinkPopover(false);
+  }
+
+  function handleLinkPopoverKeydown(e: KeyboardEvent) {
+    if (!linkPopover) return;
+    if (e.key === "Escape") {
+      e.preventDefault();
+      e.stopPropagation();
+      closeLinkPopover(true);
+    }
+  }
+
+  function handleLinkPopoverResize() {
+    closeLinkPopover(false);
+  }
+
+  function handleLinkActivate(event: MouseEvent, rawUri: string) {
+    // Ignore when user dragged across text to make a selection
+    if (term?.hasSelection()) return;
+
+    const trimmed = rawUri.trim();
+    let parsed: URL;
+    try {
+      parsed = new URL(trimmed);
+    } catch {
+      return;
+    }
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+      return;
+    }
+
+    const popWidth = 328;
+    const popHeight = 148;
+    const clientX = typeof event?.clientX === "number" ? event.clientX : window.innerWidth / 2;
+    const clientY = typeof event?.clientY === "number" ? event.clientY : window.innerHeight / 2;
+
+    const x = Math.max(12, Math.min(clientX - 24, window.innerWidth - popWidth - 12));
+    const placeAbove = clientY + 14 + popHeight > window.innerHeight - 12;
+    const y = placeAbove
+      ? Math.max(12, clientY - popHeight - 10)
+      : Math.max(12, clientY + 14);
+
+    closeLinkPopover(false);
+    linkPopover = {
+      url: parsed.toString(),
+      host: parsed.host,
+      x,
+      y,
+    };
+
+    window.addEventListener("mousedown", handleOutsideLinkPopover, true);
+    window.addEventListener("keydown", handleLinkPopoverKeydown, true);
+    window.addEventListener("resize", handleLinkPopoverResize);
+  }
+
+  function confirmOpenLink() {
+    if (!linkPopover) return;
+    const targetUrl = linkPopover.url;
+    closeLinkPopover(true);
+    api.openExternalUrl(targetUrl).catch((err) => {
+      console.error("Failed opening external URL:", err);
+    });
+  }
+
+  function copyPopoverLink() {
+    if (!linkPopover) return;
+    const targetUrl = linkPopover.url;
+    closeLinkPopover(true);
+    copyTextToClipboard(targetUrl, false);
+  }
 
   // Smart auto-reconnect state (for unexpected SSH disconnects / sleep-resume)
   const RECONNECT_DELAYS_SEC = [2, 4, 8, 15, 30];
@@ -437,6 +531,9 @@
       allowProposedApi: true,
       macOptionIsMeta: true,
       drawBoldTextInBrightColors: true,
+      linkHandler: {
+        activate: (event, uri) => handleLinkActivate(event, uri),
+      },
     });
 
     fitAddon = new FitAddon();
@@ -444,12 +541,8 @@
     term.loadAddon(fitAddon);
     term.loadAddon(searchAddon);
     term.loadAddon(
-      new WebLinksAddon((_event, uri) => {
-        if (/^https?:\/\//i.test(uri)) {
-          api.openExternalUrl(uri).catch((err) => {
-            console.error("Failed opening external URL:", err);
-          });
-        }
+      new WebLinksAddon((event, uri) => {
+        handleLinkActivate(event, uri);
       }),
     );
     term.loadAddon(new Unicode11Addon());
@@ -621,6 +714,7 @@
 
   onDestroy(() => {
     manualClosing = true;
+    closeLinkPopover(false);
     clearAutoReconnect();
     if (resizeTimer) clearTimeout(resizeTimer);
     if (copiedBadgeTimer) clearTimeout(copiedBadgeTimer);
@@ -1012,3 +1106,66 @@
     </div>
   </div>
 </div>
+
+{#if linkPopover}
+  <div
+    bind:this={linkPopoverEl}
+    role="dialog"
+    tabindex="-1"
+    aria-label="Konfirmasi tautan eksternal"
+    class="fixed z-[130] flex w-[328px] flex-col gap-2.5 rounded-[14px] border p-3.5 text-xs outline-none"
+    style={`left: ${linkPopover.x}px; top: ${linkPopover.y}px; background-color: var(--ord-card); border-color: var(--ord-outline-variant); box-shadow: var(--ord-shadow-pop); color: var(--ord-on-surface);`}
+  >
+    <div class="flex items-center justify-between gap-2">
+      <div class="flex min-w-0 items-center gap-1.5">
+        <ExternalLink class="h-3.5 w-3.5 shrink-0" style="color: var(--ord-primary);" />
+        <span class="truncate font-semibold" style="color: var(--ord-on-surface);">
+          Buka link di browser?
+        </span>
+      </div>
+      <span
+        class="ord-mono max-w-[140px] truncate rounded-full px-2 py-0.5 text-[10.5px] font-medium"
+        style="background-color: var(--ord-secondary-container-soft); color: var(--ord-on-secondary-container);"
+        title={linkPopover.host}
+      >
+        {linkPopover.host}
+      </span>
+    </div>
+
+    <code
+      class="ord-mono block max-h-14 overflow-y-auto break-all rounded-[8px] border px-2.5 py-1.5 text-[11px] leading-4"
+      style="background-color: var(--ord-container-low); border-color: var(--ord-outline-variant); color: var(--ord-on-surface-variant);"
+    >
+      {linkPopover.url}
+    </code>
+
+    <div class="flex items-center justify-end gap-1.5 pt-0.5">
+      <button
+        type="button"
+        class="rounded-full px-3 py-1.5 text-xs font-medium transition-colors hover:bg-[var(--ord-container-low)]"
+        style="color: var(--ord-on-surface-variant);"
+        onclick={() => closeLinkPopover(true)}
+      >
+        Batal
+      </button>
+
+      <button
+        type="button"
+        class="ord-btn-secondary inline-flex items-center gap-1.5 px-3 py-1.5 text-xs"
+        onclick={copyPopoverLink}
+      >
+        <Copy class="h-3 w-3" />
+        <span>Salin Link</span>
+      </button>
+
+      <button
+        type="button"
+        class="ord-btn-primary inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs"
+        onclick={confirmOpenLink}
+      >
+        <ExternalLink class="h-3 w-3" />
+        <span>Buka di Browser</span>
+      </button>
+    </div>
+  </div>
+{/if}

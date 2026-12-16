@@ -150,6 +150,13 @@
   textarea:disabled {
     cursor: not-allowed;
   }
+
+  /* Ensure inputs inside select-none headers/toolbars remain selectable & focusable in WebKitGTK/WKWebView */
+  input,
+  textarea {
+    -webkit-user-select: text;
+    user-select: text;
+  }
 }
 
 .ord-display {

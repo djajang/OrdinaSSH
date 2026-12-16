@@ -573,36 +573,26 @@ class BackupService {
     final tmpDir = await getTemporaryDirectory();
     final file = File(p.join(tmpDir.path, filename));
     await file.writeAsString(content, flush: true);
-    await Share.shareXFiles(
-      [XFile(file.path)],
-      subject: 'Ordina SSH Backup ($filename)',
+    await SharePlus.instance.share(
+      ShareParams(
+        files: [XFile(file.path)],
+        subject: 'Ordina SSH Backup ($filename)',
+      ),
     );
   }
 
   static Future<PickedMobileBackupFile?> pickBackupFile() async {
-    final result = await FilePicker.platform.pickFiles(
-      type: FileType.any,
-      withData: true,
-    );
-    if (result == null || result.files.isEmpty) return null;
-    final f = result.files.first;
-    final bytes = f.bytes;
-    final path = f.path;
-    final String content;
-    if (bytes != null) {
-      if (bytes.length > maxBackupBytes) {
-        throw const FormatException('Ukuran file melebihi batas 20 MiB');
-      }
-      content = utf8.decode(bytes);
-    } else if (path != null) {
-      final file = File(path);
-      if (await file.length() > maxBackupBytes) {
-        throw const FormatException('Ukuran file melebihi batas 20 MiB');
-      }
-      content = await file.readAsString();
-    } else {
-      return null;
+    final f = await FilePicker.pickFile(type: FileType.any);
+    if (f == null) return null;
+    final len = await f.length();
+    if (len != null && len > maxBackupBytes) {
+      throw const FormatException('Ukuran file melebihi batas 20 MiB');
     }
+    final bytes = await f.readAsBytes();
+    if (bytes.length > maxBackupBytes) {
+      throw const FormatException('Ukuran file melebihi batas 20 MiB');
+    }
+    final content = utf8.decode(bytes);
 
     return PickedMobileBackupFile(
       filename: f.name,

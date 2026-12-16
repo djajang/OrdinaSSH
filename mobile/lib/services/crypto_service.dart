@@ -33,7 +33,7 @@ class OrdinaCrypto {
   static final AesGcm _aesGcm = AesGcm.with256bits();
   static final Random _secureRandom = Random.secure();
   static const FlutterSecureStorage _secureStorage = FlutterSecureStorage(
-    aOptions: AndroidOptions(encryptedSharedPreferences: true),
+    aOptions: AndroidOptions(),
     iOptions: IOSOptions(accessibility: KeychainAccessibility.first_unlock_this_device),
   );
   static final LocalAuthentication _localAuth = LocalAuthentication();

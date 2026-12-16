@@ -381,6 +381,7 @@ pub fn import_encrypted_backup(
             name: s.name,
             command: s.command,
             description: s.description,
+            folder: s.folder,
             tags: s.tags,
             auto_execute: s.auto_execute,
         })?;
@@ -857,6 +858,7 @@ mod tests {
                 name: "Check API".into(),
                 command: "curl -s localhost:8080/health".into(),
                 description: "Health check".into(),
+                folder: "Backend Ops".into(),
                 tags: vec!["api".into()],
                 auto_execute: true,
             })
@@ -890,6 +892,9 @@ mod tests {
         assert_eq!(sum.hosts_added, 1);
         assert_eq!(sum.hosts_skipped, 0);
         assert!(sum.snippets_added >= 1);
+        let b_snips = vault_b.list_snippets().unwrap();
+        let api_snip = b_snips.iter().find(|s| s.name == "Check API").unwrap();
+        assert_eq!(api_snip.folder, "Backend Ops");
 
         let b_hosts = vault_b.list_hosts().unwrap();
         assert_eq!(b_hosts.len(), 1);

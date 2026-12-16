@@ -1,5 +1,4 @@
 import 'dart:convert';
-import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:material_ui/material_ui.dart';
@@ -160,17 +159,10 @@ class _AddKeySheetState extends State<_AddKeySheet> {
   }
 
   Future<void> _pickKeyFile() async {
-    final result = await FilePicker.platform.pickFiles(type: FileType.any, withData: true);
-    if (result == null || result.files.isEmpty) return;
-    final f = result.files.first;
-    final String content;
-    if (f.bytes != null) {
-      content = utf8.decode(f.bytes!);
-    } else if (f.path != null) {
-      content = await File(f.path!).readAsString();
-    } else {
-      return;
-    }
+    final f = await FilePicker.pickFile(type: FileType.any);
+    if (f == null) return;
+    final bytes = await f.readAsBytes();
+    final content = utf8.decode(bytes);
     setState(() {
       if (_nameCtrl.text.trim().isEmpty) {
         _nameCtrl.text = f.name;

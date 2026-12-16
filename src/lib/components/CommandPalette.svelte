@@ -59,13 +59,14 @@
 
     if (!splitDirection && sessionsStore.activeSessionId) {
       for (const s of vaultStore.snippets) {
+        const folderPrefix = (s.folder ?? "").trim();
         const hay =
-          `${s.name} ${s.command} ${s.tags.join(" ")}`.toLowerCase();
+          `${folderPrefix} ${s.name} ${s.command} ${s.tags.join(" ")}`.toLowerCase();
         if (!q || hay.includes(q)) {
           list.push({
             kind: "snippet",
             id: s.id,
-            title: s.name,
+            title: folderPrefix ? `${folderPrefix} / ${s.name}` : s.name,
             subtitle: s.command,
             snippet: s,
           });

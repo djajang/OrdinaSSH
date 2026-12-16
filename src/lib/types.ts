@@ -65,6 +65,7 @@ export interface Snippet {
   name: string;
   command: string;
   description: string;
+  folder: string;
   tags: string[];
   auto_execute: boolean;
   created_at: string;
@@ -75,6 +76,7 @@ export interface SnippetInput {
   name: string;
   command: string;
   description: string;
+  folder?: string;
   tags: string[];
   auto_execute: boolean;
 }
@@ -154,6 +156,7 @@ export type SplitNode =
       type: "leaf";
       id: string;
       sessionId: string;
+      mountOrder: number;
     }
   | {
       type: "branch";

@@ -184,6 +184,54 @@ class SessionsStore {
     this.activeTabId = tabId;
   }
 
+  openSftpTab(host: Host, forceNew = false) {
+    if (!forceNew) {
+      const existing = this.tabs.find((t) => {
+        if (t.kind !== "sftp") return false;
+        const sid = findSessionIdForPane(t.root, t.activePaneId);
+        const info = sid ? this.sessions[sid] : undefined;
+        return info?.hostId === host.id;
+      });
+      if (existing) {
+        this.setActiveTab(existing.id);
+        return;
+      }
+    }
+
+    const sessionId = uid("sess");
+    const paneId = uid("pane");
+    const tabId = uid("tab");
+    const title = `SFTP · ${host.label}`;
+
+    this.sessions[sessionId] = {
+      id: sessionId,
+      kind: "sftp",
+      title,
+      subtitle: `${host.username}@${host.hostname}:${host.port}`,
+      hostId: host.id,
+      color: host.color || "#3525CD",
+      status: "connecting",
+    };
+
+    const tab: WorkspaceTab = {
+      id: tabId,
+      title,
+      kind: "sftp",
+      color: host.color || "#3525CD",
+      root: {
+        type: "leaf",
+        id: paneId,
+        sessionId,
+        mountOrder: this.nextPaneMountOrder++,
+      },
+      activePaneId: paneId,
+      mountOrder: this.nextMountOrder++,
+    };
+
+    this.tabs = [...this.tabs, tab];
+    this.activeTabId = tabId;
+  }
+
   openLocalTab() {
     const sessionId = uid("sess");
     const paneId = uid("pane");
@@ -225,7 +273,7 @@ class SessionsStore {
     target: { kind: "local" } | { kind: "ssh"; host: Host },
   ) {
     const tab = this.activeTab;
-    if (!tab) {
+    if (!tab || tab.kind === "sftp") {
       if (target.kind === "local") this.openLocalTab();
       else this.openSshTab(target.host);
       return;
@@ -393,6 +441,15 @@ class SessionsStore {
     const primarySid = activeSid ?? collectSessionIds(tab.root)[0];
     const info = primarySid ? this.sessions[primarySid] : undefined;
 
+    if (info?.kind === "sftp" && info.hostId) {
+      const host = hosts.find((h) => h.id === info.hostId);
+      if (host) {
+        this.openSftpTab(host, true);
+        return true;
+      }
+      return false;
+    }
+
     if (info?.kind === "ssh" && info.hostId) {
       const host = hosts.find((h) => h.id === info.hostId);
       if (host) {
@@ -502,7 +559,11 @@ class SessionsStore {
     const info = this.sessions[sessionId];
     if (info?.backendSessionId) {
       try {
-        await api.terminalClose(info.backendSessionId);
+        if (info.kind === "sftp" || info.backendSessionId.startsWith("sftp-")) {
+          await api.sftpDisconnect(info.backendSessionId);
+        } else {
+          await api.terminalClose(info.backendSessionId);
+        }
       } catch {
         // Ignore already-closed backend session
       }

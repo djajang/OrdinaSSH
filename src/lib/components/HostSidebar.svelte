@@ -14,6 +14,7 @@
     Settings,
     LockOpen,
     Folder,
+    FolderSync,
     Sun,
     Moon,
     ArrowUpRight,
@@ -73,8 +74,8 @@
     e.preventDefault();
     e.stopPropagation();
     selectedHostId = host.id;
-    const menuWidth = 195;
-    const menuHeight = 195;
+    const menuWidth = 205;
+    const menuHeight = 230;
     const x = Math.min(e.clientX, window.innerWidth - menuWidth - 8);
     const y = Math.min(e.clientY, window.innerHeight - menuHeight - 8);
     hostMenu = { host, x: Math.max(8, x), y: Math.max(8, y) };
@@ -132,6 +133,11 @@
     sessionsStore.openSshTab(host);
   }
 
+  function openHostSftp(host: Host) {
+    onSelectPanel("terminal");
+    sessionsStore.openSftpTab(host);
+  }
+
   function splitHost(host: Host) {
     onSelectPanel("terminal");
     sessionsStore.splitActivePane("horizontal", { kind: "ssh", host });
@@ -148,14 +154,21 @@
   }
 
   const hasActiveTerminal = $derived(
-    activePanel === "terminal" && sessionsStore.activeTabId !== null,
+    activePanel === "terminal" &&
+      sessionsStore.activeTabId !== null &&
+      sessionsStore.activeTab?.kind !== "sftp",
   );
   const isDark = $derived(settingsStore.terminal.uiTheme === "dark");
 
   const connectedHostIds = $derived(
     new Set(
       Object.values(sessionsStore.sessions)
-        .filter((s) => s.kind === "ssh" && s.status === "connected" && s.hostId)
+        .filter(
+          (s) =>
+            (s.kind === "ssh" || s.kind === "sftp") &&
+            s.status === "connected" &&
+            s.hostId,
+        )
         .map((s) => s.hostId!),
     ),
   );
@@ -212,6 +225,18 @@
       }`}
       ondblclick={(e) => e.stopPropagation()}
     >
+      <button
+        type="button"
+        class="rounded-[6px] p-1 hover:bg-[var(--ord-container)]"
+        style="color: var(--ord-on-surface-variant);"
+        title="Buka SFTP File Manager"
+        onclick={(e) => {
+          e.stopPropagation();
+          openHostSftp(host);
+        }}
+      >
+        <FolderSync class="h-3 w-3" />
+      </button>
       {#if hasActiveTerminal}
         <button
           type="button"
@@ -532,6 +557,18 @@
     >
       <ArrowUpRight class="h-3.5 w-3.5 shrink-0" style="color: var(--ord-primary);" />
       <span>Konek di Tab Baru</span>
+    </button>
+
+    <button
+      type="button"
+      class="flex w-full items-center gap-2.5 rounded-[8px] px-2.5 py-1.5 text-left transition-colors hover:bg-[var(--ord-container-low)]"
+      onclick={() => {
+        openHostSftp(host);
+        closeHostMenu();
+      }}
+    >
+      <FolderSync class="h-3.5 w-3.5 shrink-0" style="color: var(--ord-primary);" />
+      <span>Buka SFTP di Tab Baru</span>
     </button>
 
     {#if hasActiveTerminal}

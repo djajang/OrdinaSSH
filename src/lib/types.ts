@@ -134,7 +134,7 @@ export interface VaultStatus {
   has_master_password: boolean;
 }
 
-export type SessionKind = "ssh" | "local";
+export type SessionKind = "ssh" | "local" | "sftp";
 export type SessionStatus = "connecting" | "connected" | "disconnected" | "error";
 
 export interface SessionInfo {
@@ -190,3 +190,73 @@ export type TerminalStreamEvent =
   | { event: "data"; data: number[] }
   | { event: "status"; status: SessionStatus; message?: string | null }
   | { event: "closed"; reason?: string | null };
+
+export type FsEntryKind = "dir" | "file" | "symlink";
+
+export interface FsEntry {
+  name: string;
+  path: string;
+  kind: FsEntryKind;
+  symlink_to_dir: boolean;
+  size: number;
+  modified_unix: number | null;
+  permissions_octal: string;
+  permissions_rwx: string;
+}
+
+export interface FsDirListing {
+  path: string;
+  entries: FsEntry[];
+}
+
+export interface SftpConnectResult {
+  sftp_session_id: string;
+  remote_cwd: string;
+}
+
+export interface FsTextContent {
+  path: string;
+  content: string;
+  size: number;
+}
+
+export type SftpTransferDirection = "upload" | "download";
+
+export type SftpTransferEvent =
+  | {
+      event: "progress";
+      transfer_id: string;
+      direction: SftpTransferDirection;
+      current_file: string;
+      bytes_done: number;
+      bytes_total: number;
+      files_done: number;
+      files_total: number;
+    }
+  | {
+      event: "completed";
+      transfer_id: string;
+      direction: SftpTransferDirection;
+      files_total: number;
+      bytes_total: number;
+    }
+  | {
+      event: "failed";
+      transfer_id: string;
+      direction: SftpTransferDirection;
+      error: string;
+      cancelled: boolean;
+    };
+
+export interface SftpTransferItem {
+  id: string;
+  direction: SftpTransferDirection;
+  label: string;
+  currentFile: string;
+  bytesDone: number;
+  bytesTotal: number;
+  filesDone: number;
+  filesTotal: number;
+  status: "running" | "completed" | "failed" | "cancelled";
+  error?: string;
+}

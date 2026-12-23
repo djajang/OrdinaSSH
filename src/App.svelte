@@ -9,6 +9,7 @@
   import HostSidebar, { type PanelMode } from "./lib/components/HostSidebar.svelte";
   import TabBar from "./lib/components/TabBar.svelte";
   import SplitPane from "./lib/components/SplitPane.svelte";
+  import SftpView from "./lib/components/SftpView.svelte";
   import EmptyWorkspace from "./lib/components/EmptyWorkspace.svelte";
   import KeychainView from "./lib/components/KeychainView.svelte";
   import SnippetsView from "./lib/components/SnippetsView.svelte";
@@ -145,7 +146,8 @@
       e.shiftKey &&
       e.code === "KeyD" &&
       activePanel === "terminal" &&
-      sessionsStore.activeTabId
+      sessionsStore.activeTabId &&
+      sessionsStore.activeTab?.kind !== "sftp"
     ) {
       e.preventDefault();
       openPalette("horizontal");
@@ -158,7 +160,8 @@
       e.shiftKey &&
       e.code === "KeyE" &&
       activePanel === "terminal" &&
-      sessionsStore.activeTabId
+      sessionsStore.activeTabId &&
+      sessionsStore.activeTab?.kind !== "sftp"
     ) {
       e.preventDefault();
       openPalette("vertical");
@@ -298,20 +301,28 @@
         </main>
       {/if}
 
-      <!-- Persistent Mounted Terminal Tabs (sorted by mountOrder so reordering TabBar never moves xterm WebGL DOM nodes!) -->
+      <!-- Persistent Mounted Workspace Tabs (sorted by mountOrder so reordering TabBar never moves xterm WebGL or SFTP DOM nodes!) -->
       {#each sessionsStore.mountedTabs as tab (tab.id)}
         <main
           class="min-w-0 flex-1 overflow-hidden p-3"
           style="background-color: var(--ord-surface);"
           class:hidden={activePanel !== "terminal" || sessionsStore.activeTabId !== tab.id}
         >
-          <SplitPane
-            tabId={tab.id}
-            node={tab.root}
-            activePaneId={tab.activePaneId}
-            isSplit={sessionsStore.getPaneCount(tab) > 1}
-            onRequestSplit={(dir) => openPalette(dir)}
-          />
+          {#if tab.kind === "sftp" && tab.root.type === "leaf"}
+            <SftpView
+              tabId={tab.id}
+              sessionId={tab.root.sessionId}
+              isActiveTab={activePanel === "terminal" && sessionsStore.activeTabId === tab.id}
+            />
+          {:else}
+            <SplitPane
+              tabId={tab.id}
+              node={tab.root}
+              activePaneId={tab.activePaneId}
+              isSplit={sessionsStore.getPaneCount(tab) > 1}
+              onRequestSplit={(dir) => openPalette(dir)}
+            />
+          {/if}
         </main>
       {/each}
 

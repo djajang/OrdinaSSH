@@ -153,9 +153,11 @@
       <div class="flex shrink-0 items-center gap-1">
         <button
           type="button"
-          disabled={!sessionsStore.activeSessionId}
+          disabled={!sessionsStore.activeSessionId ||
+            sessionsStore.activeSession?.kind === "sftp"}
           class="ord-btn-primary inline-flex items-center gap-1 px-2.5 py-0.5 text-[11px] disabled:opacity-40"
-          title={sessionsStore.activeSessionId
+          title={sessionsStore.activeSessionId &&
+          sessionsStore.activeSession?.kind !== "sftp"
             ? s.auto_execute
               ? "Jalankan di terminal aktif"
               : "Tempel ke terminal aktif"

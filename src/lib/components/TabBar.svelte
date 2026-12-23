@@ -5,6 +5,7 @@
     PanelLeft,
     Plus,
     FolderPlus,
+    FolderSync,
     Upload,
     Search,
     Code2,
@@ -462,6 +463,8 @@
 
             {#if tab.kind === "local"}
               <Terminal class="h-3 w-3 shrink-0" style="color: var(--ord-primary);" />
+            {:else if tab.kind === "sftp"}
+              <FolderSync class="h-3 w-3 shrink-0" style="color: var(--ord-primary);" />
             {/if}
 
             {#if editingTabId === tab.id}

@@ -5,11 +5,13 @@ mod export_import;
 mod fonts;
 mod models;
 mod pty;
+mod sftp;
 mod ssh;
 mod vault;
 
 use commands::AppState;
 use pty::LocalPtyManager;
+use sftp::SftpManager;
 use ssh::SshManager;
 use vault::VaultManager;
 
@@ -20,6 +22,7 @@ pub fn run() {
         vault,
         pty: LocalPtyManager::new(),
         ssh: SshManager::new(),
+        sftp: SftpManager::new(),
     };
 
     tauri::Builder::default()
@@ -63,6 +66,28 @@ pub fn run() {
             commands::terminal_write,
             commands::terminal_resize,
             commands::terminal_close,
+            commands::sftp_connect,
+            commands::sftp_disconnect,
+            commands::sftp_list_dir,
+            commands::local_fs_home,
+            commands::local_fs_list_dir,
+            commands::sftp_upload,
+            commands::sftp_download,
+            commands::sftp_cancel_transfer,
+            commands::sftp_mkdir,
+            commands::sftp_create_file,
+            commands::sftp_rename,
+            commands::sftp_delete,
+            commands::sftp_chmod,
+            commands::sftp_read_text,
+            commands::sftp_write_text,
+            commands::local_fs_mkdir,
+            commands::local_fs_create_file,
+            commands::local_fs_rename,
+            commands::local_fs_delete,
+            commands::local_fs_chmod,
+            commands::local_fs_read_text,
+            commands::local_fs_write_text,
         ])
         .run(tauri::generate_context!())
         .expect("error while running ordina-ssh application");

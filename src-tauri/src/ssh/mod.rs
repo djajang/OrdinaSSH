@@ -36,7 +36,7 @@ pub struct SshManager {
     pending_host_keys: Arc<Mutex<HashMap<String, oneshot::Sender<bool>>>>,
 }
 
-struct ClientHandler {
+pub(crate) struct ClientHandler {
     hostname_port: String,
     app_handle: AppHandle,
     vault: VaultManager,
@@ -141,25 +141,16 @@ impl SshManager {
         }
     }
 
-    pub async fn connect(
+    pub(crate) async fn connect_authenticated_handle(
         &self,
         app_handle: AppHandle,
         vault: VaultManager,
         secrets: HostSecretData,
         override_password: Option<String>,
         save_password: bool,
-        cols: u16,
-        rows: u16,
-        on_event: Channel<TerminalStreamEvent>,
-    ) -> AppResult<String> {
+    ) -> AppResult<client::Handle<ClientHandler>> {
         let host = secrets.host.clone();
-        let session_id = format!("ssh-{}", Uuid::new_v4());
         let hostname_port = format!("{}:{}", host.hostname, host.port);
-
-        let _ = on_event.send(TerminalStreamEvent::Status {
-            status: "connecting".into(),
-            message: Some(format!("Connecting to {}@{}...", host.username, hostname_port)),
-        });
 
         let config = client::Config {
             inactivity_timeout: None,
@@ -344,6 +335,40 @@ impl SshManager {
             }
         }
 
+        let _ = vault.mark_host_connected(&host.id);
+        Ok(handle)
+    }
+
+    pub async fn connect(
+        &self,
+        app_handle: AppHandle,
+        vault: VaultManager,
+        secrets: HostSecretData,
+        override_password: Option<String>,
+        save_password: bool,
+        cols: u16,
+        rows: u16,
+        on_event: Channel<TerminalStreamEvent>,
+    ) -> AppResult<String> {
+        let host = secrets.host.clone();
+        let session_id = format!("ssh-{}", Uuid::new_v4());
+        let hostname_port = format!("{}:{}", host.hostname, host.port);
+
+        let _ = on_event.send(TerminalStreamEvent::Status {
+            status: "connecting".into(),
+            message: Some(format!("Connecting to {}@{}...", host.username, hostname_port)),
+        });
+
+        let handle = self
+            .connect_authenticated_handle(
+                app_handle,
+                vault,
+                secrets,
+                override_password,
+                save_password,
+            )
+            .await?;
+
         let mut channel = handle
             .channel_open_session()
             .await
@@ -366,8 +391,6 @@ impl SshManager {
             .request_shell(true)
             .await
             .map_err(|e| AppError::Message(format!("Failed to start remote shell: {e}")))?;
-
-        let _ = vault.mark_host_connected(&host.id);
 
         if !host.startup_command.trim().is_empty() {
             let cmd_line = format!("{}\n", host.startup_command.trim());

@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import { Search, Server, Terminal, Code2, Columns2 } from "@lucide/svelte";
+  import { Search, Server, Terminal, Code2, Columns2, FolderSync } from "@lucide/svelte";
   import { vaultStore } from "../stores/vault.svelte";
   import { sessionsStore } from "../stores/sessions.svelte";
   import type { Host, Snippet, SplitDirection } from "../types";
@@ -20,6 +20,7 @@
   type PaletteItem =
     | { kind: "local"; id: string; title: string; subtitle: string }
     | { kind: "host"; id: string; title: string; subtitle: string; host: Host }
+    | { kind: "sftp"; id: string; title: string; subtitle: string; host: Host }
     | {
         kind: "snippet";
         id: string;
@@ -55,9 +56,25 @@
           host: h,
         });
       }
+      if (!splitDirection) {
+        const sftpHay = `sftp file transfer ${hay}`;
+        if (!q || sftpHay.includes(q)) {
+          list.push({
+            kind: "sftp",
+            id: `sftp-${h.id}`,
+            title: `SFTP: ${h.label}`,
+            subtitle: `${h.username}@${h.hostname}:${h.port}`,
+            host: h,
+          });
+        }
+      }
     }
 
-    if (!splitDirection && sessionsStore.activeSessionId) {
+    if (
+      !splitDirection &&
+      sessionsStore.activeSessionId &&
+      sessionsStore.activeSession?.kind !== "sftp"
+    ) {
       for (const s of vaultStore.snippets) {
         const folderPrefix = (s.folder ?? "").trim();
         const hay =
@@ -102,6 +119,8 @@
       } else {
         sessionsStore.openSshTab(item.host);
       }
+    } else if (item.kind === "sftp") {
+      sessionsStore.openSftpTab(item.host);
     } else if (item.kind === "snippet") {
       const payload = item.snippet.auto_execute
         ? `${item.snippet.command}\r`
@@ -189,6 +208,8 @@
               <Terminal class="h-4 w-4 shrink-0" style="color: var(--ord-success);" />
             {:else if item.kind === "host"}
               <Server class="h-4 w-4 shrink-0" color={item.host.color} />
+            {:else if item.kind === "sftp"}
+              <FolderSync class="h-4 w-4 shrink-0" style="color: var(--ord-primary);" />
             {:else}
               <Code2 class="h-4 w-4 shrink-0" style="color: var(--ord-primary);" />
             {/if}

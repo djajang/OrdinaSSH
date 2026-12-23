@@ -1,6 +1,8 @@
 import { Channel, invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import type {
+  FsDirListing,
+  FsTextContent,
   Group,
   Host,
   HostInput,
@@ -9,6 +11,8 @@ import type {
   ImportSummary,
   KnownHost,
   PickedBackupFile,
+  SftpConnectResult,
+  SftpTransferEvent,
   Snippet,
   SnippetInput,
   SshKey,
@@ -139,4 +143,105 @@ export const api = {
 
   terminalClose: (sessionId: string) =>
     invoke<void>("terminal_close", { sessionId }),
+
+  // SFTP & Local Filesystem (Phase 1 & Phase 2)
+  sftpConnect: (
+    hostId: string,
+    overridePassword?: string | null,
+    savePassword = true,
+  ) =>
+    invoke<SftpConnectResult>("sftp_connect", {
+      hostId,
+      overridePassword: overridePassword ?? null,
+      savePassword,
+    }),
+
+  sftpDisconnect: (sftpSessionId: string) =>
+    invoke<void>("sftp_disconnect", { sftpSessionId }),
+
+  sftpListDir: (sftpSessionId: string, path: string) =>
+    invoke<FsDirListing>("sftp_list_dir", { sftpSessionId, path }),
+
+  localFsHome: () => invoke<string>("local_fs_home"),
+
+  localFsListDir: (path: string) =>
+    invoke<FsDirListing>("local_fs_list_dir", { path }),
+
+  sftpUpload: (
+    sftpSessionId: string,
+    localPaths: string[],
+    remoteDestDir: string,
+    onEvent: (ev: SftpTransferEvent) => void,
+  ) => {
+    const channel = new Channel<SftpTransferEvent>();
+    channel.onmessage = onEvent;
+    return invoke<string>("sftp_upload", {
+      sftpSessionId,
+      localPaths,
+      remoteDestDir,
+      onEvent: channel,
+    });
+  },
+
+  sftpDownload: (
+    sftpSessionId: string,
+    remotePaths: string[],
+    localDestDir: string,
+    onEvent: (ev: SftpTransferEvent) => void,
+  ) => {
+    const channel = new Channel<SftpTransferEvent>();
+    channel.onmessage = onEvent;
+    return invoke<string>("sftp_download", {
+      sftpSessionId,
+      remotePaths,
+      localDestDir,
+      onEvent: channel,
+    });
+  },
+
+  sftpCancelTransfer: (transferId: string) =>
+    invoke<void>("sftp_cancel_transfer", { transferId }),
+
+  // SFTP & Local Filesystem Management, Chmod & Quick Edit (Phase 3)
+  sftpMkdir: (sftpSessionId: string, parentDir: string, folderName: string) =>
+    invoke<string>("sftp_mkdir", { sftpSessionId, parentDir, folderName }),
+
+  sftpCreateFile: (sftpSessionId: string, parentDir: string, fileName: string) =>
+    invoke<string>("sftp_create_file", { sftpSessionId, parentDir, fileName }),
+
+  sftpRename: (sftpSessionId: string, oldPath: string, newName: string) =>
+    invoke<string>("sftp_rename", { sftpSessionId, oldPath, newName }),
+
+  sftpDelete: (sftpSessionId: string, paths: string[]) =>
+    invoke<number>("sftp_delete", { sftpSessionId, paths }),
+
+  sftpChmod: (sftpSessionId: string, path: string, mode: number) =>
+    invoke<void>("sftp_chmod", { sftpSessionId, path, mode }),
+
+  sftpReadText: (sftpSessionId: string, path: string) =>
+    invoke<FsTextContent>("sftp_read_text", { sftpSessionId, path }),
+
+  sftpWriteText: (sftpSessionId: string, path: string, content: string) =>
+    invoke<number>("sftp_write_text", { sftpSessionId, path, content }),
+
+  localFsMkdir: (parentDir: string, folderName: string) =>
+    invoke<string>("local_fs_mkdir", { parentDir, folderName }),
+
+  localFsCreateFile: (parentDir: string, fileName: string) =>
+    invoke<string>("local_fs_create_file", { parentDir, fileName }),
+
+  localFsRename: (oldPath: string, newName: string) =>
+    invoke<string>("local_fs_rename", { oldPath, newName }),
+
+  localFsDelete: (paths: string[]) =>
+    invoke<number>("local_fs_delete", { paths }),
+
+  localFsChmod: (path: string, mode: number) =>
+    invoke<void>("local_fs_chmod", { path, mode }),
+
+  localFsReadText: (path: string) =>
+    invoke<FsTextContent>("local_fs_read_text", { path }),
+
+  localFsWriteText: (path: string, content: string) =>
+    invoke<number>("local_fs_write_text", { path, content }),
 };

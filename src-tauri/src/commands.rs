@@ -9,10 +9,12 @@ use crate::error::{AppError, AppResult};
 use crate::export_import::{self, ExportOptions, ImportSummary, PickedBackupFile};
 use crate::fonts;
 use crate::models::{
-    Group, GroupInput, Host, HostInput, ImportedSshHost, KnownHost, Snippet, SnippetInput, SshKey,
-    SshKeyInput, TerminalStreamEvent, VaultStatus,
+    FsDirListing, FsTextContent, Group, GroupInput, Host, HostInput, ImportedSshHost, KnownHost,
+    SftpConnectResult, SftpTransferEvent, Snippet, SnippetInput, SshKey, SshKeyInput,
+    TerminalStreamEvent, VaultStatus,
 };
 use crate::pty::LocalPtyManager;
+use crate::sftp::{self, SftpManager};
 use crate::ssh::SshManager;
 use crate::vault::VaultManager;
 
@@ -20,6 +22,7 @@ pub struct AppState {
     pub vault: VaultManager,
     pub pty: LocalPtyManager,
     pub ssh: SshManager,
+    pub sftp: SftpManager,
 }
 
 // --- Vault lifecycle ---
@@ -54,7 +57,8 @@ pub fn vault_unlock_keyring(state: State<'_, AppState>) -> AppResult<VaultStatus
 
 #[tauri::command]
 pub fn vault_lock(state: State<'_, AppState>) -> AppResult<()> {
-    // Terminate all active terminal/SSH sessions and pending host-key prompts when locking
+    // Terminate all active terminal/SSH/SFTP sessions and pending host-key prompts when locking
+    state.sftp.close_all();
     state.ssh.close_all();
     state.pty.close_all();
     state.vault.lock()
@@ -482,4 +486,258 @@ pub fn terminal_close(state: State<'_, AppState>, session_id: String) -> AppResu
     } else {
         state.ssh.close(&session_id)
     }
+}
+
+// --- SFTP & Local Filesystem Dual-Pane Commands (Phase 1 & Phase 2) ---
+
+#[tauri::command]
+pub async fn sftp_connect(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    host_id: String,
+    override_password: Option<String>,
+    save_password: Option<bool>,
+) -> AppResult<SftpConnectResult> {
+    let secrets = state.vault.get_host_secrets(&host_id)?;
+    state
+        .sftp
+        .connect(
+            &state.ssh,
+            app,
+            state.vault.clone(),
+            secrets,
+            override_password,
+            save_password.unwrap_or(true),
+        )
+        .await
+}
+
+#[tauri::command]
+pub async fn sftp_disconnect(
+    state: State<'_, AppState>,
+    sftp_session_id: String,
+) -> AppResult<()> {
+    state.vault.ensure_unlocked()?;
+    state.sftp.disconnect(&sftp_session_id).await
+}
+
+#[tauri::command]
+pub async fn sftp_list_dir(
+    state: State<'_, AppState>,
+    sftp_session_id: String,
+    path: String,
+) -> AppResult<FsDirListing> {
+    state.vault.ensure_unlocked()?;
+    state.sftp.list_remote_dir(&sftp_session_id, &path).await
+}
+
+#[tauri::command]
+pub fn local_fs_home(state: State<'_, AppState>) -> AppResult<String> {
+    state.vault.ensure_unlocked()?;
+    Ok(sftp::local_home_dir())
+}
+
+#[tauri::command]
+pub async fn local_fs_list_dir(
+    state: State<'_, AppState>,
+    path: String,
+) -> AppResult<FsDirListing> {
+    state.vault.ensure_unlocked()?;
+    sftp::list_local_dir(&path).await
+}
+
+#[tauri::command]
+pub async fn sftp_upload(
+    state: State<'_, AppState>,
+    sftp_session_id: String,
+    local_paths: Vec<String>,
+    remote_dest_dir: String,
+    on_event: Channel<SftpTransferEvent>,
+) -> AppResult<String> {
+    state.vault.ensure_unlocked()?;
+    state
+        .sftp
+        .upload(&sftp_session_id, local_paths, remote_dest_dir, on_event)
+        .await
+}
+
+#[tauri::command]
+pub async fn sftp_download(
+    state: State<'_, AppState>,
+    sftp_session_id: String,
+    remote_paths: Vec<String>,
+    local_dest_dir: String,
+    on_event: Channel<SftpTransferEvent>,
+) -> AppResult<String> {
+    state.vault.ensure_unlocked()?;
+    state
+        .sftp
+        .download(&sftp_session_id, remote_paths, local_dest_dir, on_event)
+        .await
+}
+
+#[tauri::command]
+pub fn sftp_cancel_transfer(
+    state: State<'_, AppState>,
+    transfer_id: String,
+) -> AppResult<()> {
+    state.vault.ensure_unlocked()?;
+    state.sftp.cancel_transfer(&transfer_id)
+}
+
+// --- SFTP & Local Filesystem Management, Chmod & Quick Edit (Phase 3) ---
+
+#[tauri::command]
+pub async fn sftp_mkdir(
+    state: State<'_, AppState>,
+    sftp_session_id: String,
+    parent_dir: String,
+    folder_name: String,
+) -> AppResult<String> {
+    state.vault.ensure_unlocked()?;
+    state
+        .sftp
+        .mkdir_remote(&sftp_session_id, &parent_dir, &folder_name)
+        .await
+}
+
+#[tauri::command]
+pub async fn sftp_create_file(
+    state: State<'_, AppState>,
+    sftp_session_id: String,
+    parent_dir: String,
+    file_name: String,
+) -> AppResult<String> {
+    state.vault.ensure_unlocked()?;
+    state
+        .sftp
+        .create_file_remote(&sftp_session_id, &parent_dir, &file_name)
+        .await
+}
+
+#[tauri::command]
+pub async fn sftp_rename(
+    state: State<'_, AppState>,
+    sftp_session_id: String,
+    old_path: String,
+    new_name: String,
+) -> AppResult<String> {
+    state.vault.ensure_unlocked()?;
+    state
+        .sftp
+        .rename_remote(&sftp_session_id, &old_path, &new_name)
+        .await
+}
+
+#[tauri::command]
+pub async fn sftp_delete(
+    state: State<'_, AppState>,
+    sftp_session_id: String,
+    paths: Vec<String>,
+) -> AppResult<usize> {
+    state.vault.ensure_unlocked()?;
+    state.sftp.delete_remote(&sftp_session_id, paths).await
+}
+
+#[tauri::command]
+pub async fn sftp_chmod(
+    state: State<'_, AppState>,
+    sftp_session_id: String,
+    path: String,
+    mode: u32,
+) -> AppResult<()> {
+    state.vault.ensure_unlocked()?;
+    state.sftp.chmod_remote(&sftp_session_id, &path, mode).await
+}
+
+#[tauri::command]
+pub async fn sftp_read_text(
+    state: State<'_, AppState>,
+    sftp_session_id: String,
+    path: String,
+) -> AppResult<FsTextContent> {
+    state.vault.ensure_unlocked()?;
+    state.sftp.read_remote_text(&sftp_session_id, &path).await
+}
+
+#[tauri::command]
+pub async fn sftp_write_text(
+    state: State<'_, AppState>,
+    sftp_session_id: String,
+    path: String,
+    content: String,
+) -> AppResult<u64> {
+    state.vault.ensure_unlocked()?;
+    state
+        .sftp
+        .write_remote_text(&sftp_session_id, &path, &content)
+        .await
+}
+
+#[tauri::command]
+pub async fn local_fs_mkdir(
+    state: State<'_, AppState>,
+    parent_dir: String,
+    folder_name: String,
+) -> AppResult<String> {
+    state.vault.ensure_unlocked()?;
+    sftp::create_local_dir(&parent_dir, &folder_name).await
+}
+
+#[tauri::command]
+pub async fn local_fs_create_file(
+    state: State<'_, AppState>,
+    parent_dir: String,
+    file_name: String,
+) -> AppResult<String> {
+    state.vault.ensure_unlocked()?;
+    sftp::create_local_file(&parent_dir, &file_name).await
+}
+
+#[tauri::command]
+pub async fn local_fs_rename(
+    state: State<'_, AppState>,
+    old_path: String,
+    new_name: String,
+) -> AppResult<String> {
+    state.vault.ensure_unlocked()?;
+    sftp::rename_local(&old_path, &new_name).await
+}
+
+#[tauri::command]
+pub async fn local_fs_delete(
+    state: State<'_, AppState>,
+    paths: Vec<String>,
+) -> AppResult<usize> {
+    state.vault.ensure_unlocked()?;
+    sftp::delete_local(paths).await
+}
+
+#[tauri::command]
+pub async fn local_fs_chmod(
+    state: State<'_, AppState>,
+    path: String,
+    mode: u32,
+) -> AppResult<()> {
+    state.vault.ensure_unlocked()?;
+    sftp::chmod_local(&path, mode).await
+}
+
+#[tauri::command]
+pub async fn local_fs_read_text(
+    state: State<'_, AppState>,
+    path: String,
+) -> AppResult<FsTextContent> {
+    state.vault.ensure_unlocked()?;
+    sftp::read_local_text(&path).await
+}
+
+#[tauri::command]
+pub async fn local_fs_write_text(
+    state: State<'_, AppState>,
+    path: String,
+    content: String,
+) -> AppResult<u64> {
+    state.vault.ensure_unlocked()?;
+    sftp::write_local_text(&path, &content).await
 }

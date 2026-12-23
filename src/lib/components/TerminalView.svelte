@@ -16,6 +16,7 @@
     ChevronUp,
     ChevronDown,
     ExternalLink,
+    FolderSync,
   } from "@lucide/svelte";
   import { api } from "../api/tauri";
   import { getTerminalTheme } from "../themes/terminalThemes";
@@ -828,6 +829,23 @@
         >
           Disalin
         </span>
+      {/if}
+
+      {#if session?.kind === "ssh" && session.hostId}
+        <button
+          type="button"
+          class="inline-flex items-center gap-1.5 rounded-[8px] border px-2.5 py-1 text-xs font-medium transition-colors hover:bg-[var(--ord-secondary-container-soft)] hover:text-[var(--ord-primary)]"
+          style="background-color: var(--ord-container-low); border-color: var(--ord-outline-variant); color: var(--ord-on-surface-variant);"
+          title="Buka SFTP File Manager untuk server ini"
+          aria-label="Buka SFTP"
+          onclick={() => {
+            const host = vaultStore.hosts.find((h) => h.id === session.hostId);
+            if (host) sessionsStore.openSftpTab(host);
+          }}
+        >
+          <FolderSync class="h-3.5 w-3.5" style="color: var(--ord-primary);" />
+          <span class="hidden md:inline">SFTP</span>
+        </button>
       {/if}
 
       <button

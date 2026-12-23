@@ -175,3 +175,62 @@ pub enum TerminalStreamEvent {
         reason: Option<String>,
     },
 }
+
+// --- SFTP & Local Filesystem Models (Phase 1 & Phase 2) ---
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct FsEntry {
+    pub name: String,
+    pub path: String,
+    pub kind: String, // "dir" | "file" | "symlink"
+    pub symlink_to_dir: bool,
+    pub size: u64,
+    pub modified_unix: Option<i64>,
+    pub permissions_octal: String,
+    pub permissions_rwx: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct FsDirListing {
+    pub path: String,
+    pub entries: Vec<FsEntry>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SftpConnectResult {
+    pub sftp_session_id: String,
+    pub remote_cwd: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct FsTextContent {
+    pub path: String,
+    pub content: String,
+    pub size: u64,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(tag = "event", rename_all = "camelCase")]
+pub enum SftpTransferEvent {
+    Progress {
+        transfer_id: String,
+        direction: String, // "upload" | "download"
+        current_file: String,
+        bytes_done: u64,
+        bytes_total: u64,
+        files_done: usize,
+        files_total: usize,
+    },
+    Completed {
+        transfer_id: String,
+        direction: String,
+        files_total: usize,
+        bytes_total: u64,
+    },
+    Failed {
+        transfer_id: String,
+        direction: String,
+        error: String,
+        cancelled: bool,
+    },
+}
